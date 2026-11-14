@@ -844,7 +844,7 @@ input.sw:disabled{opacity:.45;cursor:default}
   </section>
   </div>
 
-  <p class="foot">Diario peso · v1.41</p>
+  <p class="foot">Diario peso · v1.42</p>
 </main>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"><div class="in" id="sheetIn"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -2533,7 +2533,8 @@ document.getElementById("ckCard").addEventListener("click",function(ev){
 // (colazione, pranzo al campo, pasta dopo la partita, cena al pub) adattata alle kcal della fase.
 // Colazione e pasta si adattano, pranzo al campo e pub restano quelli (una fase puo' aggiungere kcal la domenica con gp).
 var SEASON={from:"2026-10-18",to:"2027-04-25"};
-var GP_LUNCH={n:"Pranzo al campo",d:"2 frittatine (uova, formaggio, cotto) e un piatto di pasta",k:850,p:45,c:80,g:35};
+// dalla v1.42 (15 nov 2026): niente frittatine, troppo pesanti vicino alla partita
+var GP_LUNCH={n:"Pranzo al campo",d:"pasta al pomodoro (~120 g a crudo), bresaola (~50 g) e blocchetti di grana (~30 g)",k:650,p:42,c:90,g:12};
 function gpPasta(gr){return {n:"Dopo la partita",d:"pasta al pomodoro, "+gr+" g da cruda",k:Math.round((gr*3.55+66)/10)*10,p:Math.round(gr*0.125+1),c:Math.round(gr*0.71+5),g:Math.round(gr*0.015+5)}}
 // Colazione leggera pre-partita (MN_DCOL, ~900 kcal, poche fibre e niente grassi) e cena al pub (MN_PUB) si scelgono;
 // pranzo al campo fisso; la pasta dopo la partita riempie quello che resta (da 40 a 150 g; niente se restano meno di 150 kcal).
