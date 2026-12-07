@@ -208,3 +208,11 @@ Dal brainstorming del 13 ott 2026. I preferiti erano 1, 2 e 6 o 14; il 14 ott l'
 14. Riassunto di una pagina per il nutrizionista.
 15. Piano della stagione dopo, da luglio.
 Scartate dall'utente: import da Apple Salute (preferisce scrivere il peso), notifiche push (usa un promemoria del calendario alle 7:30), log di forza, carico, infortuni (li gestisce la squadra), creatina (6, la prende gia' da mesi), riassunto per il nutrizionista (14).
+
+## Skill esterne: quando usarle (fonti in `.claude/skills/FONTI.md`)
+Leggi una skill solo quando serve, e solo le sezioni utili. Le regole di questo file vincono sempre: un solo `index.html`, niente framework, niente dipendenze, nessuna risorsa esterna (vale anche per le proposte delle skill: niente librerie, CDN o font esterni).
+| Momento | Skill |
+|---|---|
+| Nuova card o schermata | `impeccable` (modalità Operate) |
+| Fine lavoro grafico | `impeccable` `audit` + `polish`; screenshot iPhone con `webapp-testing` (pochi scatti) |
+| Animazioni (grafico, card, badge del report) | `emil-design-eng`; `review-animations` se ne hai aggiunte |
