@@ -844,7 +844,7 @@ input.sw:disabled{opacity:.45;cursor:default}
   </section>
   </div>
 
-  <p class="foot">Diario peso · v1.42</p>
+  <p class="foot">Diario peso · v1.43</p>
 </main>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"><div class="in" id="sheetIn"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -2600,7 +2600,8 @@ var MN_M={colazione:MN_COL,
   merenda:[{id:"crk",n:"Crackers e affettato",prot:["affettato","bresaola","tonno"],carb:["crackers","gallette","pane"],tog:["frutto"]},
     {id:"bowl",n:"Yogurt bowl",prot:["yogurt","skyr"],carb:["cereali","avena"],fix:[["miele",15],["banana",120]]}],
   cena:[{id:"std",prot:["pollo","hamb","macinato","uova","pesce","tacchino","tonno"],carb:["patate","riso","pasta","pane","crackers","gallette","piadina"],tog:["philly"]}]};
-var MN_P={colazione:0.12,pranzo:0.28,merenda:0.11,cena:0.32};
+// dalla v1.43: ~0,4 g/kg a colazione e merenda (Schoenfeld e Aragon 2018: almeno 4 pasti da ~0,4 g/kg), meno a pranzo e cena
+var MN_P={colazione:0.19,pranzo:0.26,merenda:0.18,cena:0.27};
 // Pasti fuori (cena libera del sabato, pub della domenica): gruppi di scelte coi cibi base (BASE, id "b:...") e i grammi.
 // one = scegline una (meta.gt.s["pasto:gruppo"] = id), se no ognuna si accende e spegne (meta.gt.x["pasto:id"], def = accesa di base).
 var MN_SATC=[
@@ -3079,22 +3080,23 @@ var MEALID={};MEALS.forEach(function(m){MEALID[m.id]=m});
 var pDay=null,psub="diario",sh=null;
 var WD=["dom","lun","mar","mer","gio","ven","sab"];
 function saveF(){lsPut("diario_cibi",foods)}
-function saveP(){lsPut("diario_pasti",meals)}
+function saveP(){lastQ=null;lsPut("diario_pasti",meals)}
 function r1(x){return Math.round(x*10)/10}
 function nfmt(x){return String(r1(x)).replace(".",",")}
 function mealCfg(id){var m=MEALID[id],c=(meta.meals||{})[id]||{};return {id:m.id,n:m.n,e:m.e,bg:m.bg,t:c.t||m.t,pct:typeof c.pct==="number"?c.pct:m.pct}}
 function foodById(id){if(id&&id.indexOf("s:")===0)return estFoods()[id]||null;return id&&(foods[id]||FOODB[id])||null}
-// Pasti veloci (descrizione + kcal) gia' segnati: si ritrovano nella ricerca e nella cronologia per nome.
+// Pasti veloci (descrizione + kcal) gia' segnati: si ritrovano nella ricerca e nella cronologia per nome solo se
+// li hai fatti ricordare (dalla v1.43, keep:true sulla voce; quelli scritti da Claude o senza spunta no).
 // Non hanno una chiave loro: si leggono dai pasti salvati e, a parita' di nome, vale l'ultimo.
 function estKey(n){return "s:"+norm(n).replace(/[^a-z0-9]+/g," ").trim()}
 function estFoods(){
   var out={};
   Object.keys(meals).sort().forEach(function(d){MEALS.forEach(function(m){var M=meals[d]&&meals[d][m.id];(M&&M.items||[]).forEach(function(x){
-    if(x.b==="stima"&&!x.per&&x.n)out[estKey(x.n)]={id:estKey(x.n),n:x.n,b:"",k:x.k,p:x.p,c:x.c,g:x.g,u:{n:"piatto",g:100},u2:null,src:"stima"};
+    if(x.b==="stima"&&!x.per&&x.n&&x.keep)out[estKey(x.n)]={id:estKey(x.n),n:x.n,b:"",k:x.k,p:x.p,c:x.c,g:x.g,u:{n:"piatto",g:100},u2:null,src:"stima"};
   })})});
   return out;
 }
-function estItem(f){return {f:null,n:f.n,b:"stima",q:null,u:null,un:null,per:null,k:Math.round(f.k),p:r1(f.p),c:r1(f.c),g:r1(f.g)}}
+function estItem(f,keep){var o={f:null,n:f.n,b:"stima",q:null,u:null,un:null,per:null,k:Math.round(f.k),p:r1(f.p),c:r1(f.c),g:r1(f.g)};if(keep)o.keep=true;return o}
 function dayMeal(d,m){return meals[d]&&meals[d][m]||null}
 // kcal = somma delle kcal arrotondate di ogni cibo, cosi' il totale del pasto e del giorno torna con le righe che vedi
 function mealTot(items){var o={k:0,p:0,c:0,g:0};(items||[]).forEach(function(x){o.k+=Math.round(x.k);o.p+=x.p;o.c+=x.c;o.g+=x.g});return o}
@@ -3188,11 +3190,27 @@ var SRC={base:"Cibi base (valori medi)",off:"Open Food Facts",mio:"Creato da te"
 // Quantita' proposta: la porzione/unita'; la confezione solo se e' da una volta (fino a 400 g e 600 kcal: yogurt, lattina, snack,
 // piatto pronto), se no 100 g (niente barattolo intero di Nutella col +). Le altre unita' restano nel menu.
 function defUnit(f){var u=unitsOf(f)[0];return u&&!(u.n==="confezione"&&(u.g>400||f.k*u.g/100>600))?u:null}
-function defMode(f){return defUnit(f)?"u0":"g"}
+function defMode(f){return defQty(f).mode}
+// Dalla v1.43 la quantita' proposta (+, scheda Aggiungere, riga della ricerca) e' quella dell'ultima volta che hai segnato
+// quel cibo (stessa unita' se c'e' ancora, se no i grammi); mai segnato = defUnit. Indice ricostruito dopo ogni salvataggio.
+var lastQ=null,lastQOf=null;
+function lastQty(id){
+  if(lastQOf!==meals)lastQ=null;
+  if(!lastQ){lastQ={};lastQOf=meals;Object.keys(meals).sort().forEach(function(d){MEALS.forEach(function(m){var M=meals[d]&&meals[d][m.id];(M&&M.items||[]).forEach(function(x){if(x.f&&x.q>0)lastQ[x.f]=x})})})}
+  return lastQ[id]||null;
+}
+function defQty(f){
+  var x=f&&f.id&&f.src!=="stima"?lastQty(f.id):null,us=unitsOf(f);
+  if(x){
+    for(var i=0;i<us.length;i++)if(x.u&&x.un>0&&x.u.n===us[i].n&&Math.abs(x.u.g-us[i].g)<0.5)return {mode:"u"+i,v:x.un,last:true};
+    return {mode:"g",v:Math.round(x.q),last:true};
+  }
+  return defUnit(f)?{mode:"u0",v:1}:{mode:"g",v:100};
+}
 function gramsFor(f,mode,v){var us=unitsOf(f);if(mode==="u0"&&us[0])return v*us[0].g;if(mode==="u1"&&us[1])return v*us[1].g;return v}
 function unitOf(f,mode){var us=unitsOf(f);return mode==="u0"?us[0]||null:mode==="u1"?us[1]||null:null}
-function defLabel(f){var u=defUnit(f);return u?"1 "+esc(u.n):"100 g"}
-function defKcal(f){var u=defUnit(f);return Math.round(f.k*(u?u.g:100)/100)}
+function defLabel(f){var q=defQty(f),u=unitOf(f,q.mode);return u?nfmt(q.v)+" "+esc(plural(q.v,u.n)):q.v+" g"}
+function defKcal(f){var q=defQty(f);return Math.round(f.k*gramsFor(f,q.mode,q.v)/100)}
 // Voce del diario per una quantita' di un cibo.
 function itemFrom(f,mode,v){
   var g=gramsFor(f,mode,v),u=unitOf(f,mode),per={k:f.k,p:f.p,c:f.c,g:f.g};
@@ -3356,7 +3374,15 @@ function localSearch(q){
   var w=sKey(q).split(" ").filter(Boolean);if(!w.length)return [];
   var ef=estFoods(),est=Object.keys(ef).map(function(k){return ef[k]});
   var mine=Object.keys(foods).map(function(k){return foods[k]}),base=Object.keys(FOODB).map(function(k){return FOODB[k]});
-  return est.concat(mine,base).filter(function(f){var t=sKey(f.n+" "+(f.b||""));return w.every(function(x){return t.indexOf(x)>=0})}).slice(0,30);
+  // dalla v1.43: ogni parola all'inizio di una parola (come i prodotti); prima i cibi base verificati, poi i tuoi, poi i pasti veloci;
+  // nello stesso gruppo chi comincia con la parola cercata, poi i recenti, poi le parole intere, poi i nomi piu' corti
+  var rec={};(meta.recent||[]).forEach(function(id,i){rec[id]=i+1});
+  var grp={base:0,mio:1,off:1,stima:2};
+  return base.concat(mine,est).map(function(f){var t=" "+sKey(f.n+" "+(f.b||""))+" ",n=" "+sKey(f.n);
+      if(!w.every(function(x){return t.indexOf(" "+x)>=0}))return null;
+      return {f:f,s:[grp[f.src]||0,n.indexOf(" "+w[0])===0?0:1,rec[f.id]||99,w.every(function(x){return t.indexOf(" "+x+" ")>=0})?0:1,f.n.length]}})
+    .filter(Boolean).sort(function(a,b){for(var i=0;i<5;i++)if(a.s[i]!==b.s[i])return a.s[i]-b.s[i];return 0})
+    .slice(0,30).map(function(x){return x.f});
 }
 // Cibi gia' nel pasto che stai riempiendo: il + diventa una spunta verde (toccandola ne aggiungi ancora).
 var inMeal={};
@@ -3492,16 +3518,16 @@ var toastT=0;
 function toast(t){var e=document.getElementById("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){e.hidden=true},2200)}
 function quickAdd(f){
   if(!f)return;
-  if(f.src==="stima")putItem(estItem(f));
-  else{keepFood(f);var mode=defMode(f);putItem(itemFrom(f,mode,mode==="g"?100:1))}
+  if(f.src==="stima")putItem(estItem(f,true));
+  else{keepFood(f);var dq=defQty(f);putItem(itemFrom(f,dq.mode,dq.v))}
   addRecent(f.id);
   toast("Aggiunto a "+mealCfg(sh.m).n.toLowerCase()+": "+f.n+" · "+defKcal(f)+" kcal");
   render();
 }
 // Aggiungere alimento (come Nutrium): quantita' + unita' in un menu, kcal e macro con la percentuale, fonte, Salvare.
 function vQty(){
-  var f=sh.f,editing=sh.idx!=null,us=unitsOf(f),mode=sh.mode||defMode(f);sh.mode=mode;
-  if(sh.qv==null)sh.qv=mode==="g"?"100":"1";
+  var f=sh.f,editing=sh.idx!=null,us=unitsOf(f),dq=defQty(f),mode=sh.mode||dq.mode;sh.mode=mode;
+  if(sh.qv==null)sh.qv=mode===dq.mode?nfmt(dq.v):mode==="g"?"100":"1";
   var h=shead(editing?"meal":"add",editing?"Modifica alimento":"Aggiungere alimento",'<button type="button" class="tsave" data-qsave="1">Salvare</button>');
   h+='<p class="qname">'+esc(f.n)+(f.b?' <span>· '+esc(f.b)+'</span>':'')+'</p>';
   h+='<div class="qrow"><label class="sr" for="qN">Quantità</label><input id="qN" class="qn" inputmode="decimal" value="'+esc(sh.qv)+'">';
@@ -3570,9 +3596,10 @@ function saveFood(){
 function vEst(){
   var x=sh.idx!=null?dayMeal(pDay,sh.m).items[sh.idx]:sh.pre||null;
   var h=shead(sh.idx!=null?"meal":"add","Pasto veloce");
-  h+='<p class="note" style="margin-top:-4px">Per un pasto fuori o un cibo senza etichetta: scrivi cosa hai mangiato e le kcal, i macro se li sai. Lo ritrovi poi cercandolo per nome.</p>';
+  h+='<p class="note" style="margin-top:-4px">Per un pasto fuori o un cibo senza etichetta: scrivi cosa hai mangiato e le kcal, i macro se li sai. Accendi "Ricordalo" se lo mangerai ancora: lo ritrovi cercandolo per nome.</p>';
   h+='<div class="fields" style="grid-template-columns:1fr"><div><label for="esN">Cosa hai mangiato</label><input id="esN" maxlength="80" placeholder="es. Pizza margherita e birra" value="'+esc(x?x.n:"")+'"></div></div>';
   h+='<div class="fields four" style="margin-top:8px"><div><label for="esK">Kcal</label><input id="esK" inputmode="numeric" value="'+(x?Math.round(x.k):"")+'"></div>'+[["p","P (g)"],["c","C (g)"],["g","G (g)"]].map(function(k){return '<div><label for="es-'+k[0]+'">'+k[1]+'</label><input id="es-'+k[0]+'" inputmode="decimal" value="'+(x&&x[k[0]]?nfmt(x[k[0]]):"")+'"></div>'}).join("")+'</div>';
+  h+='<div class="setrow" style="margin-top:14px"><label for="esKeep"><b>Ricordalo nella ricerca</b><small>Spento: resta nel pasto ma non compare tra i cibi</small></label><input type="checkbox" role="switch" class="sw" id="esKeep"'+(x&&(x.keep||x.src==="stima")?" checked":"")+'></div>';
   h+='<div class="msg" id="esMsg" role="status"></div><button type="button" class="btn bigbtn" data-essave="1">Salvare</button>'+(sh.idx!=null?'<button type="button" class="btn ghost bigbtn" data-del="'+sh.idx+'">Rimuovi dal pasto</button>':'');
   return h;
 }
@@ -3581,7 +3608,7 @@ function saveEst(){
   if(k==null||k<=0||k>5000){msg("esMsg","Scrivi le kcal (anche una stima).");return}
   var bad=["p","c","g"].some(function(x){var v=document.getElementById("es-"+x).value.trim();o[x]=v?num(v):0;return o[x]==null||o[x]<0||o[x]>500});
   if(bad){msg("esMsg","Controlla i macro.");return}
-  putItem(estItem({n:n,k:k,p:o.p,c:o.c,g:o.g}));addRecent(estKey(n));
+  var keep=document.getElementById("esKeep").checked;putItem(estItem({n:n,k:k,p:o.p,c:o.c,g:o.g},keep));if(keep)addRecent(estKey(n));
   sh={v:"meal",m:sh.m};render();
 }
 // Controlli per il ripristino da backup.
@@ -3596,7 +3623,7 @@ function cleanDay(d,day){
     var items=(Array.isArray(M.items)?M.items:[]).filter(function(x){
       return x&&typeof x.n==="string"&&x.n.length<=120&&["k","p","c","g"].every(function(k){return okN(x[k],20000)})&&(x.q==null||okN(x.q,5000))&&
         (x.per==null||["k","p","c","g"].every(function(k){return okN(x.per[k],950)}))&&okUnit(x.u)&&(x.un==null||okN(x.un,1000))&&(x.f==null||typeof x.f==="string")&&(x.b==null||typeof x.b==="string");
-    }).map(function(x){return {f:x.f||null,n:x.n,b:x.b||"",q:x.q==null?null:x.q,u:x.u||null,un:x.un==null?null:x.un,per:x.per||null,k:x.k,p:x.p,c:x.c,g:x.g}});
+    }).map(function(x){return Object.assign({f:x.f||null,n:x.n,b:x.b||"",q:x.q==null?null:x.q,u:x.u||null,un:x.un==null?null:x.un,per:x.per||null,k:x.k,p:x.p,c:x.c,g:x.g},x.keep===true&&x.b==="stima"?{keep:true}:{})});
     var o={items:items};if(M.skip===true)o.skip=true;
     out[m.id]=o;any=true;
   });
